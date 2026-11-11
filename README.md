@@ -1,8 +1,30 @@
-# OndeParei — catálogo de séries no streaming
+# OndeParei
 
-App web pessoal que mostra as séries disponíveis **agora** nos serviços de streaming do Brasil, com filtros, busca por nome e página de detalhes. Os dados vêm da [API da TMDB](https://developer.themoviedb.org/docs/getting-started); a disponibilidade vem do JustWatch.
+Catálogo das séries disponíveis **agora** nos serviços de streaming do Brasil, com contas para marcar o que você quer ver, o que está vendo e em qual episódio parou.
 
-Esta é a **fase 1 (catálogo)**. As fases 2 (contas e listas) e 3 (deploy) terão specs próprias. O design está em [`docs/superpowers/specs/`](docs/superpowers/specs/).
+**No ar:** https://ondeparei-xi.vercel.app
+
+![Catálogo: destaque da série em alta e filtros por serviço, gênero e ordenação](docs/imagens/catalogo.png)
+
+![Página da série: sinopse, botões de marcação e onde assistir no Brasil](docs/imagens/serie.png)
+
+## O que faz
+
+- **Catálogo** das séries no streaming do Brasil, com filtros por serviço e gênero, ordenação e busca por nome.
+- **Página da série** com sinopse, trailer, temporadas e onde assistir.
+- **Contas** (nome, e-mail e senha) com recuperação de senha por e-mail. Navegar pelo catálogo não exige conta.
+- **Marcações**: Quero assistir, Assistindo, Assistido e favoritos; episódio por episódio, "até aqui" ou a temporada inteira.
+- **Minhas séries**: o próximo episódio de cada série, aviso de temporada e episódios novos e o tempo de séries (meses, dias e horas assistidos).
+
+## Como é feito
+
+- **Python 3.12 + FastAPI**, com HTML renderizado no servidor (Jinja2) e [HTMX](https://htmx.org) para as interações. Sem JavaScript próprio e sem etapa de build.
+- **[API da TMDB](https://developer.themoviedb.org/docs/getting-started)** para os dados das séries (a disponibilidade vem do JustWatch), com cache em memória.
+- **Supabase** para as contas (Auth) e as marcações (Postgres). A segurança por linha (RLS) garante que cada conta só enxerga as próprias marcações. O acesso é feito só com `httpx`, sem SDK.
+- **Vercel** para a hospedagem, na região de São Paulo.
+- **Testes** com pytest e respx: a suíte do dia a dia roda sem internet.
+
+As specs e os planos de cada fase estão em [`docs/superpowers/`](docs/superpowers/).
 
 ## Pré-requisitos
 
@@ -14,7 +36,7 @@ Esta é a **fase 1 (catálogo)**. As fases 2 (contas e listas) e 3 (deploy) ter�
 
 ```
 uv sync
-copy .env.example .env
+copy .env.example .env      # no Linux ou macOS: cp .env.example .env
 ```
 
 Abra o `.env` e preencha `TMDB_TOKEN` e as variáveis do Supabase (veja **Contas (Supabase)** abaixo). O arquivo está no `.gitignore`, então as chaves nunca vão para o git.
@@ -33,12 +55,12 @@ Abra o `.env` e preencha `TMDB_TOKEN` e as variáveis do Supabase (veja **Contas
 ## Rodar
 
 ```
-uv run uvicorn app.main:app --reload
+uv run uvicorn app.main:app --port 8000
 ```
 
 Depois, abra http://localhost:8000.
 
-> No Windows, o `--reload` às vezes detecta a mudança ("Reloading...") mas não sobe o processo novo, e o app continua com o código antigo. Se isso acontecer, pare com Ctrl+C e rode o comando de novo.
+> No Windows, evite o `--reload`: ele às vezes detecta a mudança ("Reloading...") mas não sobe o processo novo, e o app continua com o código antigo. Para ver uma mudança no Python, pare com Ctrl+C e rode de novo. Templates e CSS são relidos do disco sem reiniciar.
 
 ## Contas (Supabase)
 
@@ -55,7 +77,7 @@ Qualquer pessoa navega pelo catálogo sem conta. Para marcar séries, favoritar,
 
 ### Trazer as marcações antigas
 
-As marcações da fase sem login ficaram em `data/catalogo.db`. Depois de criar a sua conta no app:
+Só interessa a quem usou a primeira versão, sem login, em que as marcações ficavam num banco local (`data/catalogo.db`). Depois de criar a sua conta no app:
 
 ```
 uv run python -m app.importar seu@email.com
@@ -84,11 +106,19 @@ Para atualizar as fixtures com respostas reais da TMDB:
 uv run python -m tests.fixtures.capturar
 ```
 
+## Deploy (Vercel)
+
+A Vercel publica sozinha a cada push no `main`, na região São Paulo (`gru1`, em `vercel.json`).
+
+- Variáveis de ambiente na Vercel: `TMDB_TOKEN`, `SUPABASE_URL` e `SUPABASE_PUBLISHABLE_KEY`. A `SUPABASE_SECRET_KEY` **não** vai para a Vercel: o app em execução nunca a usa.
+- No Supabase (**Authentication → URL Configuration**), troque a **Site URL** pelo endereço do site e adicione `https://seu-site/nova-senha` às **Redirect URLs**.
+- A recuperação de senha usa PKCE: o link do e-mail precisa ser aberto no mesmo navegador que fez o pedido.
+
 ## Estrutura
 
 ```
 app/
-  main.py          # cria o app, lifespan, páginas de erro
+  main.py          # cria o app, middlewares (CSRF e sessão), páginas de erro
   routes.py        # rotas: /, /buscar, /serie/{id}
   auth/            # contas: cliente do Supabase Auth, sessão em cookies, CSRF e páginas
   tracking/        # marcações: regras, serviço, rotas e o repositório no Supabase
@@ -102,7 +132,7 @@ app/
   tmdb/client.py   # HTTP com a TMDB: cache, nova tentativa no 429, erros
   tmdb/cache.py    # cache em memória com TTL e LRU
   templates/       # HTML (Jinja2 + HTMX)
-  static/          # CSS, HTMX, logo da TMDB
+  static/          # CSS, HTMX, fonte Archivo, ícone e logo da TMDB
 supabase/migracoes/ # SQL das tabelas, RLS e funções (rodar no SQL Editor)
 tests/             # pytest + respx (TMDB simulada) + fixtures reais
 ```
