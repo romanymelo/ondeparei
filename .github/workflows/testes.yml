@@ -1,0 +1,19 @@
+name: testes
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  pytest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --locked
+      # suíte do dia a dia: sem internet e sem chaves (TMDB e Supabase são simulados)
+      - run: uv run pytest -q

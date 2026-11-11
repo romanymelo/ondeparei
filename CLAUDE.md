@@ -4,7 +4,7 @@ Catálogo das séries disponíveis no streaming do Brasil (API da TMDB), com con
 
 ## Comandos
 
-No Bash, antes de tudo: `export PATH="/c/Users/Romany Melo/.local/bin:$PATH"` (o `uv` fica ali).
+No Bash, antes de tudo: `export PATH="$HOME/.local/bin:$PATH"` (o `uv` fica ali).
 
 ```
 uv sync                                        # dependências

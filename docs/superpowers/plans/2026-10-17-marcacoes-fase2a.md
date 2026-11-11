@@ -19,7 +19,7 @@ Refinamentos em relação à spec, decididos aqui:
 
 ## Global Constraints
 
-- **Ambiente:** projeto em `C:\Projetos\catalogo-series`, no Windows. No Bash, comece com `export PATH="/c/Users/Romany Melo/.local/bin:$PATH"`. Todo comando roda via `uv run ...`.
+- **Ambiente:** projeto em `C:\Projetos\catalogo-series`, no Windows. No Bash, comece com `export PATH="$HOME/.local/bin:$PATH"`. Todo comando roda via `uv run ...`.
 - **Nenhuma dependência nova.** O banco usa o `sqlite3` da biblioteca padrão. Formulários POST são lidos com `urllib.parse.parse_qs(await request.body())`, porque o `python-multipart` não está instalado. Nunca use `Form(...)` do FastAPI.
 - **Banco:** arquivo em `DATABASE_PATH` (padrão `data/catalogo.db`); `data/` entra no `.gitignore`. Use `LOCAL_USER_ID = 1`.
 - **Status:** valores `want`, `watching` e `watched`. Rótulos: `want` → "Quero assistir", `watching` → "Assistindo", `watched` → "Assistido". Favorito → "Favorita".

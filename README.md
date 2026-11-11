@@ -1,5 +1,7 @@
 # OndeParei
 
+[![testes](https://github.com/romanymelo/ondeparei/actions/workflows/testes.yml/badge.svg)](https://github.com/romanymelo/ondeparei/actions/workflows/testes.yml)
+
 Catálogo das séries disponíveis **agora** nos serviços de streaming do Brasil, com contas para marcar o que você quer ver, o que está vendo e em qual episódio parou.
 
 **No ar:** https://ondeparei-xi.vercel.app
@@ -146,6 +148,10 @@ tests/             # pytest + respx (TMDB simulada) + fixtures reais
 - A TMDB não fornece link direto para cada serviço.
 - O que conta como episódio "já exibido" vem da TMDB e pode atrasar algumas horas.
 - Uma série "Assistida" não volta sozinha para "Assistindo" quando sai temporada nova.
+
+## Licença
+
+O código está sob a [licença MIT](LICENSE). A fonte Archivo segue a [SIL Open Font License](app/static/fonts/OFL.txt). Imagens e dados das séries pertencem aos respectivos donos e chegam pela TMDB.
 
 ---
 

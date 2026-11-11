@@ -24,7 +24,7 @@
 
 ## Global Constraints
 
-- **Ambiente:** projeto em `C:\Projetos\catalogo-series`, branch `feat/fase-2b-contas`. No Bash, comece com `export PATH="/c/Users/Romany Melo/.local/bin:$PATH"`. Todo comando roda via `uv run ...`.
+- **Ambiente:** projeto em `C:\Projetos\catalogo-series`, branch `feat/fase-2b-contas`. No Bash, comece com `export PATH="$HOME/.local/bin:$PATH"`. Todo comando roda via `uv run ...`.
 - **Nenhuma dependência nova.** Supabase só via `httpx` (`{SUPABASE_URL}/auth/v1/...` e `{SUPABASE_URL}/rest/v1/...`). Formulários lidos com `read_form` (`parse_qs`), como hoje.
 - **Segredos:** chaves só no `.env`. Nunca imprimir, logar ou pôr em HTML, fixtures ou mensagens de commit.
   - `SUPABASE_PUBLISHABLE_KEY` vai no cabeçalho `apikey` de toda chamada.

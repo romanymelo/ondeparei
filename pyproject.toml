@@ -3,6 +3,7 @@ name = "ondeparei"
 version = "0.1.0"
 description = "Catálogo das séries no streaming do Brasil, com contas, marcações e tempo de séries"
 readme = "README.md"
+license = "MIT"
 requires-python = ">=3.12"
 dependencies = [
     "fastapi>=0.143.3",
