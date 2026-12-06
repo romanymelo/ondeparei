@@ -195,12 +195,3 @@ class NeonAuth:
 
     async def reset_password(self, token: str, password: str) -> None:
         await self._call("POST", f"{self._auth}/reset-password", json={"newPassword": password, "token": token})
-
-
-def admin_headers(secret_key: str) -> dict[str, str]:
-    """Cabeçalhos da chave secreta (só importação e testes de contrato).
-    As chaves novas (sb_secret_...) vão só no apikey; as antigas (JWT service_role), também como Bearer."""
-    headers = {"apikey": secret_key}
-    if not secret_key.startswith("sb_secret_"):
-        headers["Authorization"] = f"Bearer {secret_key}"
-    return headers

@@ -207,7 +207,7 @@ class FakeAuth:
 
 
 class SqliteStore:
-    """TrackingStore assíncrono por cima do repositório SQLite, só para os testes (sem Supabase)."""
+    """TrackingStore assíncrono por cima do repositório SQLite, só para os testes (sem Neon)."""
 
     def __init__(self, conn, user_id: str) -> None:
         self._repo = TrackingRepository(conn, user_id=user_id)

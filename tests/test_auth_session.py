@@ -11,7 +11,7 @@ ID = 100088
 
 
 def jwt_with_exp(exp: int) -> str:
-    """Token no formato JWT só com o "exp" (a assinatura não importa: quem confere é o Supabase)."""
+    """Token no formato JWT só com o "exp" (a assinatura não importa: quem confere é o Neon)."""
     payload = base64.urlsafe_b64encode(json.dumps({"exp": exp}).encode()).decode().rstrip("=")
     return f"cabecalho.{payload}.assinatura"
 
@@ -52,7 +52,7 @@ async def test_revoked_refresh_clears_cookies():
     assert (r.user, r.clear) == (None, True)
 
 
-async def test_supabase_down_is_visitor_without_clearing():
+async def test_neon_down_is_visitor_without_clearing():
     r = await UserResolver(FakeAuth(error=AuthUnavailable()), clock=FakeClock(1000)).resolve("tok", "ref")
     assert (r.user, r.clear, r.new_session) == (None, False, None)
 
@@ -90,7 +90,7 @@ def test_revoked_session_becomes_visitor_without_error(make_client):
     assert {h.split("=")[0] for h in cleared} == {"op_acesso", "op_renovacao"}
 
 
-def test_supabase_down_logged_user_sees_series_page(make_client):
+def test_neon_down_logged_user_sees_series_page(make_client):
     c = make_client(tracked_catalog())
     c.app.state.auth.error = AuthUnavailable()
     r = c.get(f"/serie/{ID}")
