@@ -5,16 +5,15 @@ O plano gratuito do Supabase limita a conta do dono. O Neon (free) hospeda o ban
 
 ## Objetivos
 - Banco e login no Neon (Postgres + Neon Auth/Managed Better Auth + Data API). O app continua só com `httpx`.
-- As marcações da conta do dono (rsousamelo@gmail.com) são levadas ao Neon.
 - Comportamento visível do app igual ao de hoje.
 
 ## Fora do escopo
-- Migrar os outros usuários (decisão do dono). Senhas não migram: o dono se cadastra de novo no Neon com o mesmo e-mail.
+- Migrar usuários ou dados: o dono decidiu começar do zero no Neon (havia pouca coisa no Supabase). Ele se cadastra de novo.
 - Dependência nova (nenhuma).
 
 ## Decisões (do dono)
 - Caminho A: Neon Auth + Neon Data API. Projeto novo, região São Paulo.
-- Dados: só a conta do dono.
+- Dados: nenhum é migrado (decisão posterior do dono: pouca coisa no Supabase; o projeto antigo fica pausado).
 - "Pode fazer o que achar melhor": as escolhas abaixo são minhas.
 
 ## Ambiente criado (sem segredos)
@@ -33,7 +32,7 @@ O plano gratuito do Supabase limita a conta do dono. O Neon (free) hospeda o ban
 2. **Marcações:** `SupabaseTrackingRepository` passa a ser `TrackingRepository` (PostgREST é igual): troca de cabeçalhos (sem `apikey`) e URL. Mesmo comportamento de erros.
 3. **Login:** novo cliente `NeonAuth` em `app/auth/client.py` com a mesma interface pública (`sign_up`, `sign_in`, `refresh`, `get_user`, `sign_out`, `recover`, `update_password`, ...). A sessão do app guarda o token de sessão do Better Auth e o JWT; renovação = novo `GET /token`.
 4. **Recuperação de senha:** a definir após sonda (link do e-mail, `request-password-reset` e `reset-password`). Provável fim do PKCE/`op_pkce`.
-5. **Dados do dono:** script `app/importar_supabase.py` (uso único) lê do Supabase com a chave secreta e grava no Neon com o id novo do dono, via conexão SQL do Neon (string de conexão no `.env`, fora do git) ou Data API.
+5. **Dados:** nada a migrar. A conta do dono é criada de novo no app.
 6. **Config:** variáveis `NEON_AUTH_URL`, `NEON_DATA_API_URL` (Vercel). `SUPABASE_*` ficam só até a validação.
 7. **Ficha:** `PROJETO.md` atualizado (banco, serviços).
 
@@ -52,4 +51,3 @@ O Supabase fica intacto até o dono validar. Reverter = voltar o commit e as var
 | Login/cadastro/sair | unitário com respx + contrato |
 | Recuperação de senha | unitário + contrato |
 | Marcações iguais ao Supabase | suíte atual com `SqliteStore` + contrato |
-| Dados do dono migrados | conferência de contagens origem x destino |

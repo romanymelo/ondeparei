@@ -6,5 +6,5 @@
 - **Banco de dados:** Neon (Postgres 17, projeto `icy-salad-79328864`, branch `main`, banco `neondb`, região aws-sa-east-1, organização "Romany", plano free). Conta: a do dono.
 - **Login:** Neon Auth (Managed Better Auth) no mesmo projeto Neon; Data API no mesmo projeto.
 - **Repositório GitHub:** público
-- **Serviços ligados:** TMDB (catálogo e disponibilidade), Neon (banco e login), Vercel. Supabase: em desativação (a conta do dono foi migrada para o Neon em 2026-12; apagar só após validação).
+- **Serviços ligados:** TMDB (catálogo e disponibilidade), Neon (banco e login), Vercel. Supabase: em desativação (migrado para o Neon em 2026-12, sem levar dados; o projeto antigo pode ser apagado após validar o Neon).
 - **Observação:** variáveis na Vercel: `TMDB_TOKEN`, `NEON_AUTH_URL`, `NEON_DATA_API_URL`.

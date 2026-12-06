@@ -79,10 +79,6 @@ Qualquer pessoa navega pelo catálogo sem conta. Para marcar séries, favoritar,
 
 > O Neon não permite o `auth.user_id()` no papel `authenticated` desse projeto; por isso a migração usa `public.app_user_id()`, que lê o `sub` do JWT.
 
-### Trazer dados do Supabase antigo
-
-Foi feito uma vez para a conta do dono, copiando as linhas para o Neon com o novo id da conta. Não há comando: veja `docs/superpowers/specs/2026-12-06-migracao-neon-design.md`.
-
 ## Marcações
 
 Na página de cada série dá para marcar **Quero assistir**, **Assistindo** ou **Assistido** e favoritar. Clicando numa temporada, você marca episódio por episódio (ou "até aqui", ou a temporada inteira); a página **Minhas séries** mostra tudo e o próximo episódio de cada série.

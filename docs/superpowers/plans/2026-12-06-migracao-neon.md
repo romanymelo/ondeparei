@@ -10,5 +10,5 @@ Spec: `docs/superpowers/specs/2026-12-06-migracao-neon-design.md`. Cada passo te
 4. `SupabaseTrackingRepository` → `NeonTrackingRepository` (sem `apikey`) → verificar: `tests/test_neon_repository.py`.
 5. Config e `main.py`: `NEON_AUTH_URL`, `NEON_DATA_API_URL` → verificar: `tests/test_config.py`, `tests/test_app.py`.
 6. Teste de contrato `-m neon` (2 usuários, RLS) → verificar: `uv run pytest -m neon`.
-7. Importação da conta do dono (`app/importar_neon.py`) → verificar: contagens origem x destino.
+7. (Cancelado pelo dono) Importação de dados: começar do zero no Neon.
 8. README, PROJETO.md, CLAUDE.md, Vercel (variáveis) → verificar: deploy e login real.
