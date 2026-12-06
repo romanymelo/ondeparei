@@ -22,7 +22,7 @@ REFRESH_COOKIE = "op_renovacao"
 REFRESH_MAX_AGE = 180 * 24 * 3600
 USER_CACHE_TTL = 300
 EXPIRY_MARGIN = 60  # token com menos que isso de vida é renovado antes (relógio e latência)
-SKIP_PREFIXES = ("/static/", "/favicon.ico")
+SKIP_PREFIXES = ("/static/", "/favicon.ico", "/manifest.webmanifest")
 
 
 class LoginRequired(Exception):
