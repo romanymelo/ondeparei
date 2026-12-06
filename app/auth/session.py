@@ -35,7 +35,7 @@ class Resolution:
     access_token: str | None
     new_session: Session | None = None
     clear: bool = False
-    unavailable: bool = False  # Supabase não respondeu: não dá para saber se há alguém logado
+    unavailable: bool = False  # Neon não respondeu: não dá para saber se há alguém logado
 
 
 def set_session_cookies(response: Response, session: Session, secure: bool) -> None:
@@ -50,7 +50,7 @@ def clear_session_cookies(response: Response) -> None:
 
 
 def _token_expiry(token: str) -> int | None:
-    """O "exp" do JWT, só para não guardar no cache além do vencimento (quem valida é o Supabase)."""
+    """O "exp" do JWT, só para não guardar no cache além do vencimento (quem valida é o Neon)."""
     try:
         payload = token.split(".")[1]
         data = json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))

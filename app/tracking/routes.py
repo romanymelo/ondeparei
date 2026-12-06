@@ -21,7 +21,7 @@ def get_tracking(request: Request) -> TrackingService:
     user = getattr(request.state, "user", None)
     if user is None:
         if getattr(request.state, "auth_unavailable", False):
-            raise TrackingUnavailable("Supabase Auth fora do ar")  # não é caso de pedir login
+            raise TrackingUnavailable("Neon Auth fora do ar")  # não é caso de pedir login
         raise LoginRequired()
     stores = getattr(request.app.state, "stores", None)
     if stores is None:

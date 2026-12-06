@@ -51,8 +51,6 @@ Abra o `.env` e preencha `TMDB_TOKEN` e as variáveis do Neon (veja **Contas (Ne
 | `LOG_LEVEL` | `INFO` | nível de log |
 | `NEON_AUTH_URL` | — | obrigatório: URL do Neon Auth (termina em `/auth`) |
 | `NEON_DATA_API_URL` | — | obrigatório: URL do Data API (termina em `/rest/v1`) |
-| `SUPABASE_URL`, `SUPABASE_SECRET_KEY` | — | só para trazer dados do Supabase antigo; **nunca compartilhe** |
-| `DATABASE_PATH` | `data/catalogo.db` | banco local antigo, lido só pela importação |
 
 ## Rodar
 
@@ -122,7 +120,6 @@ app/
   routes.py        # rotas: /, /buscar, /serie/{id}
   auth/            # contas: cliente do Neon Auth, sessão em cookies, CSRF e páginas
   tracking/        # marcações: regras, serviço, rotas e o repositório no Neon
-  importar.py      # importação única do data/catalogo.db para uma conta
   catalog.py       # serviço: orquestra as chamadas à TMDB
   filters.py       # URL → Filters → parâmetros do /discover/tv
   mappers.py       # JSON da TMDB → modelos

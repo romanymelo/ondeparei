@@ -16,12 +16,8 @@ class Settings(BaseSettings):
     tmdb_region: str = "BR"
     tmdb_language: str = "pt-BR"
     log_level: str = "INFO"
-    database_path: str = "data/catalogo.db"  # só a importação usa (fase 2b)
     neon_auth_url: str = ""
     neon_data_api_url: str = ""
-    supabase_url: str = ""  # só a importação do dono (Supabase -> Neon) usa
-    supabase_publishable_key: str = ""
-    supabase_secret_key: SecretStr | None = None  # só para a importação e os testes de contrato
 
 
 def load_settings(env_file: str | None = ".env") -> Settings:

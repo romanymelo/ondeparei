@@ -71,7 +71,7 @@ def _register_error_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(TrackingUnavailable)
     async def tracking_unavailable(request: Request, exc: TrackingUnavailable):
-        logger.warning("Supabase (marcações) indisponível: %s", exc)
+        logger.warning("Neon (marcações) indisponível: %s", exc)
         return _error_response(request, 503, TRACKING_UNAVAILABLE, retry=False)
 
     @app.exception_handler(StarletteHTTPException)

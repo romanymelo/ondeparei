@@ -14,7 +14,7 @@ logger = logging.getLogger(__name__)
 
 
 class TrackingUnavailable(Exception):
-    """O banco das marcações (Supabase) não respondeu ou recusou a sessão."""
+    """O banco das marcações (Neon) não respondeu ou recusou a sessão."""
 
 
 class TrackingStore(Protocol):
