@@ -80,7 +80,8 @@ async def test_running_twice_sends_the_same_upserts(local_db, mock):
 def test_main_requires_the_secret_key(monkeypatch, capsys):
     monkeypatch.setenv("TMDB_TOKEN", "x")
     monkeypatch.setenv("SUPABASE_URL", URL)
-    monkeypatch.setenv("SUPABASE_PUBLISHABLE_KEY", "pk")
+    monkeypatch.setenv("NEON_AUTH_URL", "https://ep-x.neonauth.example/neondb/auth")
+    monkeypatch.setenv("NEON_DATA_API_URL", "https://ep-x.apirest.example/neondb/rest/v1")
     monkeypatch.delenv("SUPABASE_SECRET_KEY", raising=False)
     assert main(["eu@teste.com"], env_file=None) == 2
     assert "SUPABASE_SECRET_KEY não definido no .env (necessário só para a importação)." in capsys.readouterr().err

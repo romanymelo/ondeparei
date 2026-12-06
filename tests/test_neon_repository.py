@@ -7,20 +7,20 @@ import respx
 from app.models import Marks, TrackedSeries
 from app.tracking.service import InvalidAction
 from app.tracking.store import TrackingUnavailable
-from app.tracking.supabase_repository import SupabaseTrackingRepository
+from app.tracking.neon_repository import NeonTrackingRepository
 
-URL = "https://proj.supabase.co"
+URL = "https://ep-x.apirest.c-2.sa-east-1.aws.neon.tech/neondb/rest/v1"
 
 
 @pytest.fixture
 async def repo():
     async with httpx.AsyncClient(timeout=10) as http:
-        yield SupabaseTrackingRepository(http, URL, "pk", "tok")
+        yield NeonTrackingRepository(http, URL, "tok")
 
 
 @pytest.fixture
 def mock():
-    with respx.mock(base_url=f"{URL}/rest/v1") as m:
+    with respx.mock(base_url=URL) as m:
         yield m
 
 
@@ -33,7 +33,7 @@ async def test_every_request_carries_the_person_token(repo, mock):
     route = mock.get("/watched_episodes").respond(json=[])
     await repo.watched(7)
     request, _ = sent(route)
-    assert request.headers["apikey"] == "pk" and request.headers["authorization"] == "Bearer tok"
+    assert "apikey" not in request.headers and request.headers["authorization"] == "Bearer tok"
 
 
 async def test_marks_for(repo, mock):

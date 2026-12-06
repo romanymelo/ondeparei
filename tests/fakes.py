@@ -152,7 +152,7 @@ TEST_USER = User("00000000-0000-0000-0000-000000000001", "eu@teste.com", "Romany
 
 
 class FakeAuth:
-    """Mesma interface do SupabaseAuth. `users_by_token` vale para access e refresh tokens."""
+    """Mesma interface do NeonAuth. `users_by_token` vale para access e refresh tokens."""
 
     def __init__(self, users_by_token: dict[str, User] | None = None,
                  accounts: dict[str, tuple[str, User]] | None = None, error: AuthError | None = None) -> None:
@@ -196,22 +196,14 @@ class FakeAuth:
             raise InvalidSession("bad_jwt")
         return self.users_by_token[access_token]
 
-    async def sign_out(self, access_token):
-        self._record("sign_out", access_token)
+    async def sign_out(self, refresh_token):
+        self._record("sign_out", refresh_token)
 
-    async def recover(self, email, redirect_to=None, code_challenge=None):
-        self._record("recover", email, redirect_to, code_challenge)
+    async def recover(self, email, redirect_to=None):
+        self._record("recover", email, redirect_to)
 
-    async def exchange_code(self, auth_code, code_verifier):
-        self._record("exchange_code", auth_code, code_verifier)
-        return self._session(TEST_USER, "tok-recuperacao", "ref-recuperacao")
-
-    async def verify_recovery(self, token_hash):
-        self._record("verify_recovery", token_hash)
-        return self._session(TEST_USER, "tok-recuperacao", "ref-recuperacao")
-
-    async def update_password(self, access_token, password):
-        self._record("update_password", access_token)
+    async def reset_password(self, token, password):
+        self._record("reset_password", token)
 
 
 class SqliteStore:

@@ -65,11 +65,12 @@ def test_logged_user_visiting_login_goes_home(make_client):
 
 def test_logout_clears_cookies(make_client):
     c = make_client(tracked_catalog())
+    c.cookies.set("op_renovacao", "ref-teste")
     r = c.post("/sair", follow_redirects=False)
     assert r.status_code == 303 and r.headers["location"] == "/"
     cleared = {h.split("=")[0] for h in set_cookies(r) if "Max-Age=0" in h}
     assert cleared == {"op_acesso", "op_renovacao"}
-    assert ("sign_out", ("tok-teste",)) in c.app.state.auth.calls
+    assert ("sign_out", ("ref-teste",)) in c.app.state.auth.calls
 
 
 def test_forgot_password_always_same_message(make_client):
@@ -80,23 +81,37 @@ def test_forgot_password_always_same_message(make_client):
     assert [args[0] for name, args in c.app.state.auth.calls if name == "recover"] == ["eu@teste.com", "ninguem@x.com"]
 
 
-def test_recovery_link_expired(make_client):
+def test_recovery_link_without_token_or_with_error_is_expired(make_client):
+    c = visitor(make_client)
+    for url in ("/nova-senha", "/nova-senha?error=INVALID_TOKEN"):
+        r = c.get(url)
+        assert "Este link expirou." in r.text and 'href="/esqueci-senha"' in r.text and "Pedir outro link" in r.text
+
+
+def test_recovery_link_rejected_on_save_is_expired(make_client):
     c = visitor(make_client)
     c.app.state.auth.error = InvalidRecoveryLink()
-    r = c.get("/nova-senha?token_hash=velho&type=recovery")
-    assert "Este link expirou." in r.text and 'href="/esqueci-senha"' in r.text and "Pedir outro link" in r.text
+    r = c.post("/nova-senha", data={"token": "velho", "senha": "nova-senha-1", "confirmacao": "nova-senha-1"})
+    assert "Este link expirou." in r.text
 
 
 def test_new_password_flow(make_client):
     c = visitor(make_client)
-    form = c.get("/nova-senha?token_hash=th&type=recovery")
-    assert 'name="senha"' in form.text and c.cookies.get("op_acesso") == "tok-recuperacao"
-    r = c.post("/nova-senha", data={"senha": "nova-senha-1", "confirmacao": "nova-senha-1"}, follow_redirects=False)
-    assert r.status_code == 303 and r.headers["location"] == "/"
-    assert ("update_password", ("tok-recuperacao",)) in c.app.state.auth.calls
+    form = c.get("/nova-senha?token=tk")
+    assert 'name="senha"' in form.text and 'name="token" value="tk"' in form.text
+    r = c.post("/nova-senha", data={"token": "tk", "senha": "nova-senha-1", "confirmacao": "nova-senha-1"},
+               follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == "/entrar"
+    assert ("reset_password", ("tk",)) in c.app.state.auth.calls
 
 
-def test_new_password_without_session_says_expired(make_client):
+def test_new_password_validation_keeps_the_token(make_client):
+    c = visitor(make_client)
+    r = c.post("/nova-senha", data={"token": "tk", "senha": "curta", "confirmacao": "curta"})
+    assert 'name="token" value="tk"' in r.text and not any(n == "reset_password" for n, _ in c.app.state.auth.calls)
+
+
+def test_new_password_without_token_says_expired(make_client):
     r = visitor(make_client).post("/nova-senha", data={"senha": "nova-senha-1", "confirmacao": "nova-senha-1"})
     assert "Este link expirou." in r.text
 
@@ -135,34 +150,11 @@ def test_confirmation_required_and_invalid_email_messages(make_client):
     assert "Informe um e-mail válido." in c.post("/criar-conta", data=SIGNUP).text
 
 
-# Recuperação com o link padrão do Supabase (PKCE: ?code=...)
-def test_forgot_password_starts_pkce(make_client):
-    import base64
-    import hashlib
-    c = visitor(make_client)
-    r = c.post("/esqueci-senha", data={"email": "eu@teste.com"})
-    verifier = c.cookies.get("op_pkce")
-    assert verifier and len(verifier) >= 43
-    assert any(h.startswith("op_pkce=") and "HttpOnly" in h for h in r.headers.get_list("set-cookie"))
-    (_, (email, redirect_to, challenge)), = [c_ for c_ in c.app.state.auth.calls if c_[0] == "recover"]
-    expected = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")
-    assert (email, redirect_to, challenge) == ("eu@teste.com", "http://testserver/nova-senha", expected)
-
-
-def test_recovery_code_is_exchanged_with_the_cookie_verifier(make_client):
+def test_forgot_password_sends_the_redirect_to_new_password_page(make_client):
     c = visitor(make_client)
     c.post("/esqueci-senha", data={"email": "eu@teste.com"})
-    verifier = c.cookies.get("op_pkce")
-    form = c.get("/nova-senha?code=abc")
-    assert 'name="senha"' in form.text and c.cookies.get("op_acesso") == "tok-recuperacao"
-    assert ("exchange_code", ("abc", verifier)) in c.app.state.auth.calls
-
-
-def test_recovery_code_without_verifier_cookie_is_expired(make_client):
-    c = visitor(make_client)
-    r = c.get("/nova-senha?code=abc")
-    assert "Este link expirou." in r.text
-    assert not any(name == "exchange_code" for name, _ in c.app.state.auth.calls)
+    assert ("recover", ("eu@teste.com", "http://testserver/nova-senha")) in c.app.state.auth.calls
+    assert c.cookies.get("op_pkce") is None
 
 
 def _eye_buttons(html):
@@ -174,7 +166,7 @@ def test_every_password_field_has_an_eye_and_email_does_not(make_client):
     login = c.get("/entrar").text
     assert _eye_buttons(login) == 1
     assert _eye_buttons(c.get("/criar-conta").text) == 2
-    assert _eye_buttons(c.get("/nova-senha?token_hash=th&type=recovery").text) == 2
+    assert _eye_buttons(c.get("/nova-senha?token=tk").text) == 2
     assert _eye_buttons(c.get("/esqueci-senha").text) == 0
     eye = login.split('class="campo-olho"')[0].rsplit("<button", 1)[1] + login.split('class="campo-olho"')[1].split(">")[0]
     assert 'type="button"' in eye and 'aria-label="Mostrar senha"' in eye and 'aria-pressed="false"' in eye

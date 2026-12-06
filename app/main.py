@@ -10,7 +10,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 import httpx
 
-from app.auth.client import SupabaseAuth
+from app.auth.client import NeonAuth
 from app.auth.csrf import CSRFMiddleware
 from app.auth.session import LoginRequired, SessionMiddleware, UserResolver, login_redirect
 from app.catalog import Catalog
@@ -20,7 +20,7 @@ from app.routes import router
 from app.tracking.routes import router as tracking_router
 from app.tracking.service import InvalidAction
 from app.tracking.store import StoreFactory, TrackingUnavailable
-from app.tracking.supabase_repository import SupabaseTrackingRepository
+from app.tracking.neon_repository import NeonTrackingRepository
 from app.templating import APP_NAME, VARY_HX, is_htmx, templates
 from app.tmdb.cache import TTLCache
 from app.tmdb.client import TMDBAuthError, TMDBClient, TMDBNotFound, TMDBUnavailable, create_http_client
@@ -100,16 +100,16 @@ def create_app(settings: Settings | None = None, catalog: Catalog | None = None,
         logging.basicConfig(level=config.log_level.upper())
         http = create_http_client(config.tmdb_token.get_secret_value())
         app.state.catalog = Catalog(TMDBClient(http, TTLCache()), config.tmdb_region, config.tmdb_language)
-        supabase_http = httpx.AsyncClient(timeout=10)
-        app.state.auth = SupabaseAuth(supabase_http, config.supabase_url, config.supabase_publishable_key)
+        neon_http = httpx.AsyncClient(timeout=10)
+        app.state.auth = NeonAuth(neon_http, config.neon_auth_url, config.neon_data_api_url)
         app.state.resolver = UserResolver(app.state.auth)
-        url, key = config.supabase_url, config.supabase_publishable_key
-        app.state.stores = lambda user, token: SupabaseTrackingRepository(supabase_http, url, key, token)
+        data_api_url = config.neon_data_api_url
+        app.state.stores = lambda user, token: NeonTrackingRepository(neon_http, data_api_url, token)
         try:
             yield
         finally:
             await http.aclose()
-            await supabase_http.aclose()
+            await neon_http.aclose()
 
     app = FastAPI(title=APP_NAME, lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
     app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
