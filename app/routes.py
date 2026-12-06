@@ -3,13 +3,13 @@ from typing import TypeVar
 from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, Request
-from fastapi.responses import RedirectResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 
 from app.catalog import Catalog
 from app.filters import parse_filters, parse_page
 from app.models import Provider
 from app.navigation import back_target, remember_list
-from app.templating import NO_STORE, POPULAR_PROVIDERS, VARY_HX, VISIBLE_PROVIDERS, is_htmx, templates
+from app.templating import APP_NAME, NO_STORE, POPULAR_PROVIDERS, VARY_HX, VISIBLE_PROVIDERS, is_htmx, templates
 from app.tmdb.client import TMDBError
 from app.tracking.routes import page_tracking
 from app.tracking.service import TrackingService
@@ -58,6 +58,22 @@ def split_providers(providers: Sequence[Provider], selected: Sequence[int],
 async def favicon():
     """Quem pede o /favicon.ico direto (sem ler o <link rel="icon">) vai para o SVG."""
     return RedirectResponse("/static/favicon.svg", status_code=301)
+
+
+@router.get("/manifest.webmanifest", include_in_schema=False)
+async def manifest():
+    """Torna o site instalável na tela inicial do celular (sem service worker: o app precisa de internet)."""
+    icon = "/static/icons/"
+    return JSONResponse({
+        "name": APP_NAME, "short_name": APP_NAME, "lang": "pt-BR", "id": "/", "start_url": "/", "scope": "/",
+        "display": "standalone", "background_color": "#0e1430", "theme_color": "#0e1430",
+        "description": "Onde parei: séries no streaming do Brasil, marcações e episódios.",
+        "icons": [
+            {"src": f"{icon}icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+            {"src": f"{icon}icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+            {"src": f"{icon}icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"},
+        ],
+    }, media_type="application/manifest+json", headers={"Cache-Control": "public, max-age=3600"})
 
 
 @router.get("/")

@@ -86,6 +86,13 @@ Na página de cada série dá para marcar **Quero assistir**, **Assistindo** ou 
 - No topo de **Minhas séries** e no cabeçalho, o tempo de séries (como no TV Time): meses, dias e horas assistidos e o total de episódios.
 - As marcações ficam no banco do Neon, na conta de cada pessoa.
 
+## Instalar no celular
+
+O site é instalável como app (ícone na tela inicial e tela cheia). Precisa de internet, como o site.
+
+- **Android (Chrome):** menu ⋮ → **Instalar app** (ou **Adicionar à tela inicial**).
+- **iPhone (Safari):** botão Compartilhar → **Adicionar à Tela de Início**. Tem que ser o Safari.
+
 ## Testes
 
 ```
