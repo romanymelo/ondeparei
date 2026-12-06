@@ -12,7 +12,6 @@ uv run uvicorn app.main:app --port 8000        # rodar (http://localhost:8000)
 uv run pytest -q                               # testes do dia a dia (sem internet)
 uv run pytest -m tmdb                          # contrato com a API real da TMDB
 uv run pytest -m neon                          # contrato com o Neon real (cria 2 contas @example.com e apaga as marcações delas)
-uv run python -m app.importar email@x.com      # importação única do data/catalogo.db antigo
 ```
 
 - **Windows: não use `--reload`.** Ele trava e o servidor fica com o código antigo. Para ver uma mudança no Python, pare e suba de novo. Templates e CSS são relidos do disco sem reiniciar.
