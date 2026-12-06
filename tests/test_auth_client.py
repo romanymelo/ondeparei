@@ -1,27 +1,40 @@
+import base64
 import json
 
 import httpx
 import pytest
 import respx
 
-from app.auth.client import (AuthUnavailable, EmailTaken, InvalidCredentials, InvalidRecoveryLink, InvalidSession,
-                             RateLimited, Session, SupabaseAuth, User, WeakPassword)
+from app.auth.client import (AuthUnavailable, ConfirmationRequired, EmailTaken, InvalidCredentials,
+                             InvalidEmail, InvalidRecoveryLink, InvalidSession, NeonAuth, RateLimited, Session,
+                             User, WeakPassword)
 
-URL = "https://proj.supabase.co"
-SESSION = {"access_token": "a1", "refresh_token": "r1", "expires_at": 2000000000,
-           "user": {"id": "u-1", "email": "eu@x.com", "user_metadata": {"first_name": "Romany", "last_name": "Melo"}}}
+AUTH = "https://ep-x.neonauth.c-2.sa-east-1.aws.neon.tech/neondb/auth"
+DATA = "https://ep-x.apirest.c-2.sa-east-1.aws.neon.tech/neondb/rest/v1"
+COOKIE = "__Secure-neon-auth.session_token"
 USER = User("u-1", "eu@x.com", "Romany", "Melo")
+
+
+def make_jwt(sub="u-1", exp=2000000000, name="Romany Melo", email="eu@x.com") -> str:
+    payload = base64.urlsafe_b64encode(json.dumps(
+        {"sub": sub, "id": sub, "exp": exp, "name": name, "email": email}).encode()).decode().rstrip("=")
+    return f"h.{payload}.s"
+
+
+JWT = make_jwt()
+SESSION = Session(JWT, "sess.sig%3D", 2000000000, USER)
+SET_COOKIE = f"{COOKIE}=sess.sig%3D; Max-Age=604800; Path=/; HttpOnly; Secure; SameSite=None; Partitioned"
 
 
 @pytest.fixture
 async def auth():
     async with httpx.AsyncClient(timeout=10) as http:
-        yield SupabaseAuth(http, URL, "pk")
+        yield NeonAuth(http, AUTH, DATA)
 
 
 @pytest.fixture
 def mock():
-    with respx.mock(base_url=f"{URL}/auth/v1") as m:
+    with respx.mock(assert_all_called=False) as m:
         yield m
 
 
@@ -29,26 +42,44 @@ def body(route):
     return json.loads(route.calls.last.request.content)
 
 
-async def test_sign_up_sends_names_and_returns_session(auth, mock):
-    route = mock.post("/signup").respond(json=SESSION)
-    s = await auth.sign_up("eu@x.com", "segredo123", "Romany", "Melo")
-    assert body(route) == {"email": "eu@x.com", "password": "segredo123",
-                           "data": {"first_name": "Romany", "last_name": "Melo"}}
-    assert route.calls.last.request.headers["apikey"] == "pk"
-    assert s == Session("a1", "r1", 2000000000, USER)
+def sign_in_ok(mock, path="/sign-in/email"):
+    mock.post(f"{AUTH}{path}").respond(json={"token": "raw", "user": {}}, headers={"set-cookie": SET_COOKIE})
+    return mock.get(f"{AUTH}/token").respond(json={"token": JWT})
+
+
+async def test_sign_up_sends_full_name_and_returns_session(auth, mock):
+    route = mock.post(f"{AUTH}/sign-up/email").respond(json={"token": "raw", "user": {}},
+                                                       headers={"set-cookie": SET_COOKIE})
+    token = mock.get(f"{AUTH}/token").respond(json={"token": JWT})
+    assert await auth.sign_up("eu@x.com", "segredo123", "Romany", "Melo") == SESSION
+    assert body(route) == {"email": "eu@x.com", "password": "segredo123", "name": "Romany Melo"}
+    assert token.calls.last.request.headers["cookie"] == f"{COOKIE}=sess.sig%3D"
+    assert route.calls.last.request.headers["origin"] == "https://ep-x.neonauth.c-2.sa-east-1.aws.neon.tech"
+
+
+async def test_sign_in_returns_session_from_jwt_claims(auth, mock):
+    sign_in_ok(mock)
+    assert await auth.sign_in("eu@x.com", "segredo123") == SESSION
+
+
+async def test_user_without_last_name(auth, mock):
+    mock.post(f"{AUTH}/sign-in/email").respond(json={}, headers={"set-cookie": SET_COOKIE})
+    mock.get(f"{AUTH}/token").respond(json={"token": make_jwt(name="Romany")})
+    assert (await auth.sign_in("eu@x.com", "x")).user == User("u-1", "eu@x.com", "Romany", "")
 
 
 @pytest.mark.parametrize(("status", "payload", "error"), [
-    (400, {"error_code": "invalid_credentials"}, InvalidCredentials),
-    (422, {"error_code": "user_already_exists"}, EmailTaken),
-    (422, {"error_code": "email_exists"}, EmailTaken),
-    (422, {"error_code": "weak_password"}, WeakPassword),
-    (429, {"error_code": "over_request_rate_limit"}, RateLimited),
+    (401, {"code": "INVALID_EMAIL_OR_PASSWORD"}, InvalidCredentials),
+    (422, {"code": "USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL"}, EmailTaken),
+    (422, {"code": "USER_ALREADY_EXISTS"}, EmailTaken),
+    (400, {"code": "PASSWORD_TOO_SHORT"}, WeakPassword),
+    (400, {"code": "VALIDATION_ERROR"}, InvalidEmail),
+    (429, {"code": "RATE_LIMIT"}, RateLimited),
     (503, {}, AuthUnavailable),
 ])
 async def test_errors_are_translated(auth, mock, status, payload, error):
-    mock.post("/signup").respond(status, json=payload)
-    mock.post("/token").respond(status, json=payload)
+    mock.post(f"{AUTH}/sign-up/email").respond(status, json=payload)
+    mock.post(f"{AUTH}/sign-in/email").respond(status, json=payload)
     with pytest.raises(error):
         await auth.sign_up("eu@x.com", "segredo123", "Romany", "Melo")
     with pytest.raises(error):
@@ -56,113 +87,89 @@ async def test_errors_are_translated(auth, mock, status, payload, error):
 
 
 async def test_network_error_and_non_json_are_unavailable(auth, mock):
-    mock.post("/token").mock(side_effect=httpx.ConnectError("fora"))
+    mock.post(f"{AUTH}/sign-in/email").mock(side_effect=httpx.ConnectError("fora"))
     with pytest.raises(AuthUnavailable):
         await auth.sign_in("eu@x.com", "x")
-    mock.post("/signup").respond(200, content=b"<html>")
+    mock.post(f"{AUTH}/sign-up/email").respond(200, content=b"<html>")
     with pytest.raises(AuthUnavailable):
         await auth.sign_up("eu@x.com", "segredo123", "R", "M")
 
 
-async def test_sign_in_uses_password_grant(auth, mock):
-    route = mock.post("/token").respond(json=SESSION)
-    s = await auth.sign_in("eu@x.com", "segredo123")
-    assert route.calls.last.request.url.params["grant_type"] == "password"
-    assert body(route) == {"email": "eu@x.com", "password": "segredo123"} and s.user == USER
-
-
-async def test_expires_at_falls_back_to_expires_in(auth, mock, monkeypatch):
-    monkeypatch.setattr("app.auth.client.time.time", lambda: 1000)
-    mock.post("/token").respond(json={**SESSION, "expires_at": None, "expires_in": 3600})
-    assert (await auth.sign_in("eu@x.com", "x")).expires_at == 4600
-
-
-async def test_refresh_uses_refresh_grant(auth, mock):
-    route = mock.post("/token").respond(json=SESSION)
-    await auth.refresh("r0")
-    assert route.calls.last.request.url.params["grant_type"] == "refresh_token"
-    assert body(route) == {"refresh_token": "r0"}
-
-
-@pytest.mark.parametrize(("status", "payload"), [(400, {"error_code": "refresh_token_not_found"}), (401, {}), (403, {})])
-async def test_refused_refresh_is_invalid_session(auth, mock, status, payload):
-    mock.post("/token").respond(status, json=payload)
-    with pytest.raises(InvalidSession):
-        await auth.refresh("r0")
-
-
-async def test_get_user_sends_bearer(auth, mock):
-    route = mock.get("/user").respond(json=SESSION["user"])
-    assert await auth.get_user("a1") == USER
-    assert route.calls.last.request.headers["authorization"] == "Bearer a1"
-
-
-async def test_get_user_without_names_and_401(auth, mock):
-    mock.get("/user").respond(json={"id": "u-2", "email": "b@x.com"})
-    assert await auth.get_user("a1") == User("u-2", "b@x.com", "", "")
-    mock.get("/user").respond(401, json={"error_code": "bad_jwt"})
-    with pytest.raises(InvalidSession):
-        await auth.get_user("a1")
-
-
-async def test_recover_and_verify_recovery(auth, mock):
-    recover = mock.post("/recover").respond(json={})
-    await auth.recover("eu@x.com")
-    assert body(recover) == {"email": "eu@x.com"}
-    verify = mock.post("/verify").respond(json=SESSION)
-    assert (await auth.verify_recovery("th")).access_token == "a1"
-    assert body(verify) == {"type": "recovery", "token_hash": "th"}
-    mock.post("/verify").respond(403, json={"error_code": "otp_expired"})
-    with pytest.raises(InvalidRecoveryLink):
-        await auth.verify_recovery("th")
-
-
-async def test_update_password_puts_with_bearer(auth, mock):
-    route = mock.put("/user").respond(json=SESSION["user"])
-    await auth.update_password("a1", "nova-senha-1")
-    assert body(route) == {"password": "nova-senha-1"}
-    assert route.calls.last.request.headers["authorization"] == "Bearer a1"
-
-
-async def test_sign_out_posts_logout_for_this_session_only(auth, mock):
-    route = mock.post("/logout").respond(204)
-    await auth.sign_out("a1")
-    assert route.calls.last.request.url.params["scope"] == "local"
-    assert route.calls.last.request.headers["authorization"] == "Bearer a1"
-
-
-def test_admin_headers_new_and_legacy_keys():
-    from app.auth.client import admin_headers
-    assert admin_headers("sb_secret_abc") == {"apikey": "sb_secret_abc"}
-    assert admin_headers("eyJ.legacy") == {"apikey": "eyJ.legacy", "Authorization": "Bearer eyJ.legacy"}
-
-
-async def test_sign_up_without_session_means_confirmation_required(auth, mock):
-    from app.auth.client import ConfirmationRequired
-    mock.post("/signup").respond(json={"id": "u-1", "email": "eu@x.com", "user_metadata": {}})
+async def test_sign_up_without_session_cookie_means_confirmation_required(auth, mock):
+    mock.post(f"{AUTH}/sign-up/email").respond(json={"token": None, "user": {}})
     with pytest.raises(ConfirmationRequired):
         await auth.sign_up("eu@x.com", "segredo123", "R", "M")
 
 
-@pytest.mark.parametrize(("code", "error_name"), [("email_address_invalid", "InvalidEmail"),
-                                                 ("same_password", "SamePassword")])
-async def test_more_error_codes(auth, mock, code, error_name):
-    import app.auth.client as client
-    mock.post("/signup").respond(400, json={"error_code": code})
-    error = getattr(client, error_name)
-    with pytest.raises(error):
-        await auth.sign_up("eu@x.com", "segredo123", "R", "M")
+async def test_refresh_gets_new_jwt_with_the_session_cookie(auth, mock):
+    route = mock.get(f"{AUTH}/token").respond(json={"token": JWT})
+    assert await auth.refresh("sess.sig%3D") == SESSION
+    assert route.calls.last.request.headers["cookie"] == f"{COOKIE}=sess.sig%3D"
 
 
-async def test_recover_with_pkce_and_exchange_code(auth, mock):
-    route = mock.post("/recover").respond(json={})
-    await auth.recover("eu@x.com", redirect_to="http://localhost:8000/nova-senha", code_challenge="ch")
-    assert route.calls.last.request.url.params["redirect_to"] == "http://localhost:8000/nova-senha"
-    assert body(route) == {"email": "eu@x.com", "code_challenge": "ch", "code_challenge_method": "s256"}
-    token = mock.post("/token").respond(json=SESSION)
-    assert (await auth.exchange_code("abc", "ver")).access_token == "a1"
-    assert token.calls.last.request.url.params["grant_type"] == "pkce"
-    assert body(token) == {"auth_code": "abc", "code_verifier": "ver"}
-    mock.post("/token").respond(400, json={"error_code": "flow_state_not_found"})
+async def test_refresh_keeps_a_rotated_session_cookie(auth, mock):
+    mock.get(f"{AUTH}/token").respond(json={"token": JWT},
+                                      headers={"set-cookie": SET_COOKIE.replace("sess.sig%3D", "novo.sig%3D")})
+    assert (await auth.refresh("sess.sig%3D")).refresh_token == "novo.sig%3D"
+
+
+@pytest.mark.parametrize("status", [400, 401, 403])
+async def test_refused_refresh_is_invalid_session(auth, mock, status):
+    mock.get(f"{AUTH}/token").respond(status, json={"code": "UNAUTHORIZED"})
+    with pytest.raises(InvalidSession):
+        await auth.refresh("velho")
+
+
+async def test_get_user_validates_jwt_in_the_data_api(auth, mock):
+    route = mock.post(f"{DATA}/rpc/app_user_id").respond(json="u-1")
+    assert await auth.get_user(JWT) == USER
+    assert route.calls.last.request.headers["authorization"] == f"Bearer {JWT}"
+
+
+@pytest.mark.parametrize("status", [400, 401, 403])
+async def test_get_user_refused_token_is_invalid_session(auth, mock, status):
+    mock.post(f"{DATA}/rpc/app_user_id").respond(status, json={"message": "JWT expired"})
+    with pytest.raises(InvalidSession):
+        await auth.get_user(JWT)
+
+
+async def test_get_user_with_other_sub_or_data_api_down(auth, mock):
+    mock.post(f"{DATA}/rpc/app_user_id").respond(json="outra-pessoa")
+    with pytest.raises(InvalidSession):
+        await auth.get_user(JWT)
+    mock.post(f"{DATA}/rpc/app_user_id").respond(503)
+    with pytest.raises(AuthUnavailable):
+        await auth.get_user(JWT)
+    mock.post(f"{DATA}/rpc/app_user_id").respond(404, json={"code": "PGRST202"})
+    with pytest.raises(AuthUnavailable):  # SQL não aplicado: não é erro de quem entrou
+        await auth.get_user(JWT)
+
+
+async def test_get_user_with_garbage_token_is_invalid_session(auth, mock):
+    mock.post(f"{DATA}/rpc/app_user_id").respond(json="u-1")
+    with pytest.raises(InvalidSession):
+        await auth.get_user("lixo")
+
+
+async def test_recover_posts_email_and_redirect(auth, mock):
+    route = mock.post(f"{AUTH}/request-password-reset").respond(json={"status": True})
+    await auth.recover("eu@x.com", "http://localhost:8000/nova-senha")
+    assert body(route) == {"email": "eu@x.com", "redirectTo": "http://localhost:8000/nova-senha"}
+
+
+async def test_reset_password_posts_token_and_translates_errors(auth, mock):
+    route = mock.post(f"{AUTH}/reset-password").respond(json={"status": True})
+    await auth.reset_password("tk", "nova-senha-1")
+    assert body(route) == {"newPassword": "nova-senha-1", "token": "tk"}
+    mock.post(f"{AUTH}/reset-password").respond(400, json={"code": "INVALID_TOKEN"})
     with pytest.raises(InvalidRecoveryLink):
-        await auth.exchange_code("abc", "ver")
+        await auth.reset_password("tk", "nova-senha-1")
+    mock.post(f"{AUTH}/reset-password").respond(400, json={"code": "PASSWORD_TOO_SHORT"})
+    with pytest.raises(WeakPassword):
+        await auth.reset_password("tk", "x")
+
+
+async def test_sign_out_posts_with_the_session_cookie(auth, mock):
+    route = mock.post(f"{AUTH}/sign-out").respond(json={"success": True})
+    await auth.sign_out("sess.sig%3D")
+    assert route.calls.last.request.headers["cookie"] == f"{COOKIE}=sess.sig%3D"

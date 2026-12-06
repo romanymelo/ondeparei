@@ -27,6 +27,6 @@ asyncio_mode = "auto"
 addopts = "-m 'not tmdb and not supabase'"
 markers = [
     "tmdb: chama a API real da TMDB (requer TMDB_TOKEN)",
-    "supabase: chama o projeto real do Supabase (requer as chaves no .env)",
+    "neon: chama o projeto real do Neon (requer NEON_AUTH_URL e NEON_DATA_API_URL no .env)",
 ]
 filterwarnings = ["ignore:Using `httpx` with `starlette.testclient` is deprecated"]

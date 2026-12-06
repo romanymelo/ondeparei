@@ -1,4 +1,4 @@
-"""Marcações no banco do Supabase (PostgREST), sempre com o token da própria pessoa: a RLS faz a separação."""
+"""Marcações no banco do Neon (Data API, compatível com PostgREST), sempre com o JWT da própria pessoa: a RLS faz a separação."""
 
 from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
@@ -21,11 +21,11 @@ _TAB_FILTERS = {
 }
 
 
-class SupabaseTrackingRepository:
-    def __init__(self, http: httpx.AsyncClient, url: str, publishable_key: str, access_token: str) -> None:
+class NeonTrackingRepository:
+    def __init__(self, http: httpx.AsyncClient, data_api_url: str, access_token: str) -> None:
         self._http = http
-        self._base = f"{url.rstrip('/')}/rest/v1"
-        self._headers = {"apikey": publishable_key, "Authorization": f"Bearer {access_token}"}
+        self._base = data_api_url.rstrip("/")  # termina em /rest/v1
+        self._headers = {"Authorization": f"Bearer {access_token}"}
 
     async def _request(self, method: str, path: str, *, params: dict | None = None, json: Any = None,
                        invalid_is_action: bool = False) -> Any:

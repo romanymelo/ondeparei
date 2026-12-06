@@ -13,6 +13,7 @@
       <a class="botao botao--largo" href="/esqueci-senha">Pedir outro link</a>
     {% else %}
       <form method="post" action="/nova-senha" novalidate>
+        <input type="hidden" name="token" value="{{ token }}">
         {{ campo("senha", "Nova senha", "password", "", erros.senha, "new-password") }}
         {{ campo("confirmacao", "Confirme a senha", "password", "", erros.confirmacao, "new-password") }}
         <button class="botao botao--largo">Salvar senha</button>

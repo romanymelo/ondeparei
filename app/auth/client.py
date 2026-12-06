@@ -1,8 +1,13 @@
-"""Cliente do serviço de login do Supabase ({SUPABASE_URL}/auth/v1), só com httpx."""
+"""Cliente do login do Neon Auth (Managed Better Auth), só com httpx.
 
-import time
+A sessão do app guarda o JWT (access_token, ~15 min, vale no Data API) e o cookie de sessão do Better Auth
+(refresh_token, 7 dias), que é trocado por um JWT novo em GET /token."""
+
+import base64
+import json
 from dataclasses import dataclass
 from typing import Any
+from urllib.parse import urlsplit
 
 import httpx
 
@@ -44,7 +49,7 @@ class RateLimited(AuthError):
 
 
 class AuthUnavailable(AuthError):
-    """Supabase fora do ar, com erro interno ou resposta que não é JSON."""
+    """Neon fora do ar, com erro interno ou resposta que não é JSON."""
 
 
 class InvalidRecoveryLink(AuthError):
@@ -52,14 +57,10 @@ class InvalidRecoveryLink(AuthError):
 
 
 class ConfirmationRequired(AuthError):
-    """O cadastro funcionou, mas o Supabase exige confirmar o e-mail antes de entrar."""
+    """O cadastro funcionou, mas o Neon Auth exige confirmar o e-mail antes de entrar."""
 
 
 class InvalidEmail(AuthError):
-    pass
-
-
-class SamePassword(AuthError):
     pass
 
 
@@ -67,115 +68,133 @@ class InvalidSession(AuthError):
     """Token de acesso ou de renovação recusado: a pessoa precisa entrar de novo."""
 
 
+SESSION_COOKIE = "__Secure-neon-auth.session_token"
+
 _BY_CODE = {
-    "invalid_credentials": InvalidCredentials,
-    "user_already_exists": EmailTaken,
-    "email_exists": EmailTaken,
-    "weak_password": WeakPassword,
-    "email_address_invalid": InvalidEmail,
-    "same_password": SamePassword,
-    "otp_expired": InvalidRecoveryLink,
-    "refresh_token_not_found": InvalidSession,
+    "INVALID_EMAIL_OR_PASSWORD": InvalidCredentials,
+    "PASSWORD_TOO_SHORT": WeakPassword,
+    "PASSWORD_TOO_LONG": WeakPassword,
+    "VALIDATION_ERROR": InvalidEmail,
+    "INVALID_EMAIL": InvalidEmail,
+    "INVALID_TOKEN": InvalidRecoveryLink,
+    "TOKEN_EXPIRED": InvalidRecoveryLink,
 }
 
 
-def _user(data: dict[str, Any]) -> User:
-    meta = data.get("user_metadata") or {}
-    return User(data["id"], data.get("email") or "", meta.get("first_name") or "", meta.get("last_name") or "")
+def _claims(jwt: str) -> dict[str, Any]:
+    try:
+        payload = jwt.split(".")[1]
+        data = json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))
+    except (IndexError, ValueError):
+        raise InvalidSession("jwt ilegível") from None
+    if not isinstance(data, dict) or not data.get("sub"):
+        raise InvalidSession("jwt sem sub")
+    return data
 
 
-def _session(data: dict[str, Any]) -> Session:
-    expires_at = data.get("expires_at") or int(time.time()) + int(data.get("expires_in") or 0)
-    return Session(data["access_token"], data["refresh_token"], int(expires_at), _user(data["user"]))
+def _user(claims: dict[str, Any]) -> User:
+    first, _, last = (claims.get("name") or "").partition(" ")
+    return User(claims["sub"], claims.get("email") or "", first, last)
 
 
-class SupabaseAuth:
-    def __init__(self, http: httpx.AsyncClient, url: str, publishable_key: str) -> None:
+def _cookie_value(response: httpx.Response) -> str | None:
+    prefix = f"{SESSION_COOKIE}="
+    for header in response.headers.get_list("set-cookie"):
+        if header.startswith(prefix):
+            return header[len(prefix):].split(";", 1)[0]
+    return None
+
+
+class NeonAuth:
+    def __init__(self, http: httpx.AsyncClient, auth_url: str, data_api_url: str) -> None:
         self._http = http
-        self._base = f"{url.rstrip('/')}/auth/v1"
-        self._key = publishable_key
+        self._auth = auth_url.rstrip("/")
+        parts = urlsplit(self._auth)
+        self._origin = f"{parts.scheme}://{parts.netloc}"  # o Better Auth exige Origin; o do próprio servidor é aceito
+        self._data = data_api_url.rstrip("/")
 
-    async def _call(self, method: str, path: str, *, json: dict | None = None, params: dict | None = None,
-                    token: str | None = None, session_call: bool = False) -> Any:
+    async def _call(self, method: str, url: str, *, json: Any = None, cookie: str | None = None,
+                    bearer: str | None = None, session_call: bool = False) -> httpx.Response:
         """Faz a chamada e traduz os erros. `session_call`: 400/401/403 querem dizer sessão inválida."""
-        headers = {"apikey": self._key}
-        if token:
-            headers["Authorization"] = f"Bearer {token}"
+        headers = {"Origin": self._origin}
+        if cookie:
+            headers["Cookie"] = f"{SESSION_COOKIE}={cookie}"
+        if bearer:
+            headers["Authorization"] = f"Bearer {bearer}"
         try:
-            response = await self._http.request(method, f"{self._base}{path}", json=json, params=params,
-                                                headers=headers)
+            response = await self._http.request(method, url, json=json, headers=headers)
         except httpx.HTTPError as exc:
             raise AuthUnavailable(str(exc)) from exc
-        if response.status_code == 204:
-            return None
+        if response.is_success:
+            return response
         try:
             data = response.json()
-        except ValueError as exc:
-            raise AuthUnavailable(f"resposta não é JSON ({response.status_code})") from exc
-        if response.is_success:
-            return data
-        code = (data or {}).get("error_code") if isinstance(data, dict) else None
+        except ValueError:
+            data = None
+        code = data.get("code") if isinstance(data, dict) else None
         if response.status_code == 429:
             raise RateLimited(code or "429")
-        if response.status_code >= 500:
+        if response.status_code >= 500 or response.status_code == 404:
             raise AuthUnavailable(f"{response.status_code} {code or ''}")
         if session_call and response.status_code in (400, 401, 403):
             raise InvalidSession(code or str(response.status_code))
+        if code and code.startswith("USER_ALREADY_EXISTS"):
+            raise EmailTaken(code)
         raise _BY_CODE.get(code, AuthError)(code or str(response.status_code))
 
-    async def sign_up(self, email: str, password: str, first_name: str, last_name: str) -> Session:
-        data = await self._call("POST", "/signup", json={
-            "email": email, "password": password, "data": {"first_name": first_name, "last_name": last_name}})
-        if not data.get("access_token"):
+    @staticmethod
+    def _json(response: httpx.Response) -> Any:
+        try:
+            return response.json()
+        except ValueError as exc:
+            raise AuthUnavailable(f"resposta não é JSON ({response.status_code})") from exc
+
+    async def _session(self, cookie: str) -> Session:
+        """Troca o cookie de sessão por um JWT novo; o Neon pode girar o cookie na resposta."""
+        response = await self._call("GET", f"{self._auth}/token", cookie=cookie, session_call=True)
+        jwt = self._json(response).get("token") or ""
+        claims = _claims(jwt)
+        return Session(jwt, _cookie_value(response) or cookie, int(claims.get("exp") or 0), _user(claims))
+
+    async def _entry(self, path: str, payload: dict) -> Session:
+        response = await self._call("POST", f"{self._auth}{path}", json=payload)
+        self._json(response)
+        cookie = _cookie_value(response)
+        if cookie is None:
             raise ConfirmationRequired("cadastro sem sessão: o projeto pede confirmação de e-mail")
-        return _session(data)
+        return await self._session(cookie)
+
+    async def sign_up(self, email: str, password: str, first_name: str, last_name: str) -> Session:
+        name = f"{first_name} {last_name}".strip()
+        return await self._entry("/sign-up/email", {"email": email, "password": password, "name": name})
 
     async def sign_in(self, email: str, password: str) -> Session:
-        data = await self._call("POST", "/token", params={"grant_type": "password"},
-                                json={"email": email, "password": password})
-        return _session(data)
+        return await self._entry("/sign-in/email", {"email": email, "password": password})
 
     async def refresh(self, refresh_token: str) -> Session:
-        data = await self._call("POST", "/token", params={"grant_type": "refresh_token"},
-                                json={"refresh_token": refresh_token}, session_call=True)
-        return _session(data)
+        return await self._session(refresh_token)
 
     async def get_user(self, access_token: str) -> User:
-        return _user(await self._call("GET", "/user", token=access_token, session_call=True))
+        """Quem confere a assinatura do JWT é o Data API do Neon: ele devolve o `sub` que aceitou."""
+        claims = _claims(access_token)
+        response = await self._call("POST", f"{self._data}/rpc/app_user_id", json={}, bearer=access_token,
+                                    session_call=True)
+        if self._json(response) != claims["sub"]:
+            raise InvalidSession("sub diferente")
+        return _user(claims)
 
-    async def sign_out(self, access_token: str) -> None:
-        # scope=local: sai só deste navegador, sem derrubar a sessão em outros aparelhos
-        await self._call("POST", "/logout", params={"scope": "local"}, token=access_token, session_call=True)
+    async def sign_out(self, refresh_token: str) -> None:
+        await self._call("POST", f"{self._auth}/sign-out", json={}, cookie=refresh_token, session_call=True)
 
-    async def recover(self, email: str, redirect_to: str | None = None, code_challenge: str | None = None) -> None:
-        """Envia o e-mail de recuperação. Com code_challenge (PKCE), o link volta com ?code=... para o servidor."""
+    async def recover(self, email: str, redirect_to: str | None = None) -> None:
+        """Envia o e-mail de recuperação; o link volta para `redirect_to?token=...`."""
         body: dict = {"email": email}
-        if code_challenge:
-            body |= {"code_challenge": code_challenge, "code_challenge_method": "s256"}
-        await self._call("POST", "/recover", json=body, params={"redirect_to": redirect_to} if redirect_to else None)
+        if redirect_to:
+            body["redirectTo"] = redirect_to
+        await self._call("POST", f"{self._auth}/request-password-reset", json=body)
 
-    async def exchange_code(self, auth_code: str, code_verifier: str) -> Session:
-        """Troca o ?code= do link de recuperação (PKCE) por uma sessão."""
-        try:
-            data = await self._call("POST", "/token", params={"grant_type": "pkce"},
-                                    json={"auth_code": auth_code, "code_verifier": code_verifier})
-        except (AuthUnavailable, RateLimited):
-            raise
-        except AuthError as exc:
-            raise InvalidRecoveryLink(str(exc)) from exc
-        return _session(data)
-
-    async def verify_recovery(self, token_hash: str) -> Session:
-        try:
-            data = await self._call("POST", "/verify", json={"type": "recovery", "token_hash": token_hash})
-        except (AuthUnavailable, RateLimited):
-            raise
-        except AuthError as exc:  # link vencido, já usado ou adulterado
-            raise InvalidRecoveryLink(str(exc)) from exc
-        return _session(data)
-
-    async def update_password(self, access_token: str, password: str) -> None:
-        await self._call("PUT", "/user", json={"password": password}, token=access_token, session_call=True)
+    async def reset_password(self, token: str, password: str) -> None:
+        await self._call("POST", f"{self._auth}/reset-password", json={"newPassword": password, "token": token})
 
 
 def admin_headers(secret_key: str) -> dict[str, str]:
